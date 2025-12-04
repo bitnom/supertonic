@@ -39,6 +39,12 @@ def parse_args():
     # Batch processing
     parser.add_argument("--batch", action="store_true", help="Batch processing")
 
+    # Playback
+    parser.add_argument(
+        "--play", action="store_true",
+        help="Stream audio to output device as chunks are generated (instead of saving to files)"
+    )
+
     # Input/Output
     parser.add_argument(
         "--voice-style",
@@ -74,10 +80,16 @@ save_dir = args.save_dir
 voice_style_paths = args.voice_style
 text_list = args.text
 batch = args.batch
+play = args.play
 
-assert len(voice_style_paths) == len(
-    text_list
-), f"Number of voice styles ({len(voice_style_paths)}) must match number of texts ({len(text_list)})"
+if play and batch:
+    print("Warning: --play mode does not support batch processing. Using single text mode.")
+    batch = False
+
+if not play:
+    assert len(voice_style_paths) == len(
+        text_list
+    ), f"Number of voice styles ({len(voice_style_paths)}) must match number of texts ({len(text_list)})"
 bsz = len(voice_style_paths)
 
 # --- 2. Load Text to Speech --- #
@@ -87,18 +99,39 @@ text_to_speech = load_text_to_speech(args.onnx_dir, args.use_gpu)
 style = load_voice_style(voice_style_paths, verbose=True)
 
 # --- 4. Synthesize Speech --- #
-for n in range(n_test):
-    print(f"\n[{n+1}/{n_test}] Starting synthesis...")
-    with timer("Generating speech from text"):
-        if batch:
-            wav, duration = text_to_speech.batch(text_list, style, total_step, speed)
-        else:
-            wav, duration = text_to_speech(text_list[0], style, total_step, speed)
-    if not os.path.exists(save_dir):
-        os.makedirs(save_dir)
-    for b in range(bsz):
-        fname = f"{sanitize_filename(text_list[b], 20)}_{n+1}.wav"
-        w = wav[b, : int(text_to_speech.sample_rate * duration[b].item())]  # [T_trim]
-        sf.write(os.path.join(save_dir, fname), w, text_to_speech.sample_rate)
-        print(f"Saved: {save_dir}/{fname}")
+if play:
+    # Streaming playback mode
+    import sounddevice as sd
+
+    print(f"\nStreaming audio to output device (sample rate: {text_to_speech.sample_rate} Hz)")
+    print(f"Text: {text_list[0][:80]}{'...' if len(text_list[0]) > 80 else ''}\n")
+
+    for n in range(n_test):
+        print(f"[{n+1}/{n_test}] Starting streaming synthesis...")
+        for wav_chunk, duration, chunk_idx, total_chunks, chunk_text in text_to_speech.stream(
+            text_list[0], style, total_step, speed
+        ):
+            if chunk_text != "[silence]":
+                print(f"  Chunk {chunk_idx+1}/{total_chunks}: {chunk_text[:50]}{'...' if len(chunk_text) > 50 else ''}")
+            # Play chunk immediately (blocking until done)
+            sd.play(wav_chunk, text_to_speech.sample_rate)
+            sd.wait()
+        print(f"  Completed iteration {n+1}/{n_test}\n")
+else:
+    # File output mode
+    for n in range(n_test):
+        print(f"\n[{n+1}/{n_test}] Starting synthesis...")
+        with timer("Generating speech from text"):
+            if batch:
+                wav, duration = text_to_speech.batch(text_list, style, total_step, speed)
+            else:
+                wav, duration = text_to_speech(text_list[0], style, total_step, speed)
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+        for b in range(bsz):
+            fname = f"{sanitize_filename(text_list[b], 20)}_{n+1}.wav"
+            w = wav[b, : int(text_to_speech.sample_rate * duration[b].item())]  # [T_trim]
+            sf.write(os.path.join(save_dir, fname), w, text_to_speech.sample_rate)
+            print(f"Saved: {save_dir}/{fname}")
+
 print("\n=== Synthesis completed successfully! ===")

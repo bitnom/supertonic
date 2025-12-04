@@ -237,6 +237,42 @@ class TextToSpeech:
                 dur_cat += dur_onnx + silence_duration
         return wav_cat, dur_cat
 
+    def stream(
+        self,
+        text: str,
+        style: Style,
+        total_step: int,
+        speed: float = 1.05,
+        silence_duration: float = 0.3,
+    ):
+        """
+        Generator that yields audio chunks as they are synthesized.
+
+        Yields:
+            tuple: (wav_chunk, duration, chunk_index, total_chunks, text_chunk)
+                - wav_chunk: numpy array of audio samples for this chunk
+                - duration: duration in seconds for this chunk
+                - chunk_index: 0-based index of current chunk
+                - total_chunks: total number of chunks
+                - text_chunk: the text that was synthesized
+        """
+        assert (
+            style.ttl.shape[0] == 1
+        ), "Single speaker text to speech only supports single style"
+        chunks = chunk_text(text)
+        total_chunks = len(chunks)
+
+        for i, text_chunk in enumerate(chunks):
+            wav, dur_onnx = self._infer([text_chunk], style, total_step, speed)
+            # Trim to actual duration
+            wav_trimmed = wav[0, : int(self.sample_rate * dur_onnx.item())]
+            yield wav_trimmed, dur_onnx.item(), i, total_chunks, text_chunk
+
+            # Yield silence between chunks (except after the last one)
+            if i < total_chunks - 1 and silence_duration > 0:
+                silence = np.zeros(int(silence_duration * self.sample_rate), dtype=np.float32)
+                yield silence, silence_duration, i, total_chunks, "[silence]"
+
     def batch(
         self, text_list: list[str], style: Style, total_step: int, speed: float = 1.05
     ) -> tuple[np.ndarray, np.ndarray]:
