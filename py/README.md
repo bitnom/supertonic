@@ -4,6 +4,8 @@ This guide provides examples for running TTS inference using `example_onnx.py`.
 
 ## 📰 Update News
 
+**2025.12.04** - Added `--play` flag for streaming audio playback. Audio chunks are played through your speakers as they are generated, without waiting for the full synthesis to complete.
+
 **2025.11.23** - Enhanced text preprocessing with comprehensive normalization, emoji removal, symbol replacement, and punctuation handling for improved synthesis quality.
 
 **2025.11.19** - Added `--speed` parameter to control speech synthesis speed. Adjust the speed factor to make speech faster or slower while maintaining natural quality.
@@ -111,6 +113,21 @@ This will:
 - Default speed is 1.05 if not specified
 - Recommended speed range is between 0.9 and 1.5 for natural-sounding results
 
+### Example 6: Streaming Audio Playback
+Play audio directly through your speakers as it's generated:
+```bash
+uv run example_onnx.py \
+  --play \
+  --voice-style assets/voice_styles/M1.json \
+  --text "This text will be played through your speakers as each chunk is synthesized."
+```
+
+This will:
+- Stream audio to your default output device in real-time
+- Play each chunk immediately after synthesis (no waiting for full text)
+- Skip saving files to disk (use without `--play` to save files)
+- Work with long texts, playing chunks sequentially with natural pauses
+
 ## Available Arguments
 
 | Argument | Type | Default | Description |
@@ -124,11 +141,13 @@ This will:
 | `--text` | str+ | (long default text) | Text(s) to synthesize |
 | `--save-dir` | str | `results` | Output directory |
 | `--batch` | flag | False | Enable batch mode (disables automatic text chunking) |
+| `--play` | flag | False | Stream audio to speakers instead of saving to files |
 
 ## Notes
 
 - **Batch Processing**: The number of `--voice-style` files must match the number of `--text` entries
 - **Long-Form Inference**: Without `--batch` flag, long texts are automatically chunked and combined into a single audio file with natural pauses
 - **Quality vs Speed**: Higher `--total-step` values produce better quality but take longer
+- **Streaming Playback**: Use `--play` to hear audio in real-time as chunks are synthesized (not compatible with `--batch`)
 - **GPU Support**: GPU mode is not supported yet
 
