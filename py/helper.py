@@ -346,8 +346,16 @@ def load_text_processor(onnx_dir: str) -> UnicodeProcessor:
 
 def load_text_to_speech(onnx_dir: str, use_gpu: bool = False) -> TextToSpeech:
     opts = ort.SessionOptions()
+    available_providers = ort.get_available_providers()
+
     if use_gpu:
-        raise NotImplementedError("GPU mode is not fully tested")
+        if "CUDAExecutionProvider" in available_providers:
+            providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+            print("Using GPU (CUDA) for inference")
+        else:
+            providers = ["CPUExecutionProvider"]
+            print("GPU requested but CUDA not available. Install with: uv sync --extra gpu")
+            print("Falling back to CPU for inference")
     else:
         providers = ["CPUExecutionProvider"]
         print("Using CPU for inference")
